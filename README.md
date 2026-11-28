@@ -17,10 +17,16 @@ claude --model "${SEO_BRAIN_MODEL:-opus}" -p "/weekly-run --resume"   # continue
 ```
 Or interactively: `claude --model "${SEO_BRAIN_MODEL:-opus}"` then type `/weekly-run`.
 
+## Schedule as it actually runs (2026-11-28)
+The checkout lives in `~/Documents/CodexGPT/DoitrousTasks/seo-brain`, so the launchd agents below never fire (macOS TCC). Two Claude desktop scheduled tasks start the scripts instead, detached so they outlive the trigger session and keep the app's `~/Documents` access:
+- `seo-weekly-run` (Friday 07:05 Cairo) → `scripts/weekly-detached.sh` → `scripts/weekly.sh`.
+- `seo-daily-translate` (daily 09:00 Cairo) → `scripts/translate-detached.sh` → `scripts/translate.sh`.
+Neither task may read `.env`. The app must be open; a missed run fires on next launch.
+
 ## Schedule (Friday 07:00, this Mac)
 `scripts/install-schedule.sh` installs a launchd agent that runs `scripts/weekly.sh`. The Mac must be awake at 07:00 (System Settings → Energy, or `pmset repeat wakeorpoweron F 06:55:00` once with admin rights) **and Omar must be logged in** — the job runs in the launchd `gui` domain and needs the logged-in session's Claude Code keychain login. The checkout must live outside `~/Documents`, `~/Desktop`, `~/Downloads` and iCloud Drive: macOS blocks launchd from running scripts there (every run dies with `Operation not permitted` in `runs/launchd.log`), so the installer refuses those paths. `weekly.sh` fetches the plan once, then runs one Claude session per site that has work and is not paused (`/weekly-run --site <slug>`, sequentially, `--resume` when that site's state exists). A failing site is notified and the run continues with the next; the script exits non-zero if any failed. Logs: `runs/<date>/run.log`. Uninstall: `scripts/install-schedule.sh --uninstall`.
 
-It also installs a daily 09:00 localization pass, `scripts/translate.sh`: it localizes jobs Omar approved (`/weekly-run --translate-only`, hub contract 1.17.0), exits without starting Claude when the hub's translate queue is empty, and `LOCALIZE_DAILY_MAX` caps the versions written per day (default 40). Log: `runs/<date>/translate.log`.
+It also installs a daily 09:00 localization pass, `scripts/translate.sh`: it localizes jobs whose source is live (`/weekly-run --translate-only`, hub contract 1.17.0), exits without starting Claude when the hub's translate queue is empty, and `LOCALIZE_DAILY_MAX` caps the versions written per day (default 40). Log: `runs/<date>/translate.log`.
 
 Alternative when the Mac cannot be awake: a Claude Code cloud routine (`/schedule` in Claude Code) on cron `0 7 * * 5` Africa/Cairo running `/weekly-run` from this repo, with `HUB_URL`/`HUB_TOKEN` as routine environment variables. Same skill, same agents.
 
