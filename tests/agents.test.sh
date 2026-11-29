@@ -11,7 +11,7 @@ for a in topic-scout researcher writer auditor localizer fixer; do
   grep -q 'seo-rules.md' "$f" || { echo "FAIL: $f must reference seo-rules.md"; exit 1; }
   grep -q 'RESULT: ok' "$f" && grep -q 'RESULT: fail' "$f" || { echo "FAIL: $f result contract"; exit 1; }
 done
-for s in 'hub.sh republish' 'hub.sh articles' 'hub.sh article ' 'hub.sh serp' 'original.json' 'audit_failed' 'publish_blocked' 'Link policy' 'live: true' 'resolves'; do
+for s in 'hub.sh republish' 'hub.sh articles' 'hub.sh article ' 'hub.sh serp' 'original.json' 'audit_failed' 'publish_blocked' 'Link policy' 'live: true' 'resolves' 'dismissedOpportunityIds'; do
   grep -qF -- "$s" .claude/agents/fixer.md || { echo "FAIL: fixer must mention '$s'"; exit 1; }
 done
 grep -q 'scripts/suggest.sh' .claude/agents/topic-scout.md || { echo "FAIL: scout must use suggest.sh"; exit 1; }
