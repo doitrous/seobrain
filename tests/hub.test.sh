@@ -152,7 +152,8 @@ code=0; scripts/hub.sh republish 43 >/dev/null 2>"$T/errrep" || code=$?
 rm -f "$T/claude.calls"; mkdir -p "$T/home/.claude"; printf '# test\nexport CLAUDE_API_KEY=sk-test\nOTHER=x\n' > "$T/home/.claude/secrets.env"
 code=0; ANTHROPIC_BASE_URL=http://app-proxy SEO_HEALTH_BUDGET_USD=4 runr health.sh || code=$?
 [ "$code" -eq 0 ] || fail "health.sh happy path should exit 0 (got $code)"
-grep -qF 'claude --model sonnet --max-budget-usd 4 -p /site-health --output-format text key=sk-test base=none' "$T/claude.calls" || fail "health.sh must run /site-health on Sonnet with the budget, the API key, and no app proxy"
+grep -q '"slug":"paused"' "$R/runs/$(date +%F)/health/site-2.json" || fail "health.sh must write one site file per plan entry"
+grep -qF 'claude --model sonnet --max-budget-usd 4 -p /site-health --max-jobs 3 --max-total 12 --output-format text key=sk-test base=none' "$T/claude.calls" || fail "health.sh must run /site-health on Sonnet with the budget, the API key, and no app proxy"
 mv "$T/home/.claude/secrets.env" "$T/home/.claude/secrets.off"; rm -f "$T/claude.calls" "$T/osa.calls"
 code=0; runr health.sh || code=$?
 [ "$code" -eq 1 ] && [ ! -e "$T/claude.calls" ] && [ -s "$T/osa.calls" ] || fail "health.sh without CLAUDE_API_KEY must notify and not start claude"
