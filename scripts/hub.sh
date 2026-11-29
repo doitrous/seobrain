@@ -69,6 +69,11 @@ case ${1:-} in
   # {"error":"dataforseo_cap"}) means "no data": the caller carries on without it, never retries.
   keyword-metrics) api POST "/api/sites/$2/keyword-metrics" "$3" | tee "${4:-/dev/null}" ;;
   serp)       api POST "/api/sites/$2/serp" "$3" | tee "${4:-/dev/null}" ;;
+  # contract 1.26.0: the mid-week site-health pass. health-queue = what the hub found broken or
+  # slipping on live sites; republish = re-push a live job after a fixed version was re-posted
+  # (FILE optional: {"resolves": {"techIssueIds": [...], "opportunityIds": [...]}}).
+  health-queue) api GET /api/health-queue | tee "${2:-/dev/null}" ;;
+  republish)  if [ -n "${3:-}" ]; then api POST "/api/jobs/$2/republish" "$3"; else api POST "/api/jobs/$2/republish"; fi ;;
   selftest)   check_contract_version; out=$(api GET /api/plan); jget .weekOf <<<"$out" ;;
-  *) echo "usage: hub.sh plan [OUTFILE]|translate-queue [OUTFILE]|run-start|run-finish ID FILE|create-job FILE|step JOB NAME FILE|audit JOB [OUTFILE]|article JOB FILE|articles JOB [OUTFILE]|schedule JOB|jobs|briefs SITE_ID [OUTFILE]|keyword-metrics SITE IN_FILE [OUTFILE]|serp SITE IN_FILE [OUTFILE]|selftest (exit 1 = client error (4xx) or major contract mismatch, 3 = hub unreachable)" >&2; exit 2 ;;
+  *) echo "usage: hub.sh plan [OUTFILE]|translate-queue [OUTFILE]|run-start|run-finish ID FILE|create-job FILE|step JOB NAME FILE|audit JOB [OUTFILE]|article JOB FILE|articles JOB [OUTFILE]|schedule JOB|jobs|briefs SITE_ID [OUTFILE]|keyword-metrics SITE IN_FILE [OUTFILE]|serp SITE IN_FILE [OUTFILE]|health-queue [OUTFILE]|republish JOB [FILE]|selftest (exit 1 = client error (4xx) or major contract mismatch, 3 = hub unreachable)" >&2; exit 2 ;;
 esac

@@ -91,8 +91,8 @@ curl -s localhost:3999/__contract-reset -H 'Authorization: Bearer tok' >/dev/nul
 grep -q 'continuing' "$T/errok" || fail "matching contract major should print a continuing note"
 # weekly.sh / translate.sh: distinguish failures, notify, exit non-zero (stub claude + osascript via a fake HOME)
 R="$T/repo"; mkdir -p "$R/scripts" "$T/home/.local/bin"
-cp scripts/weekly.sh scripts/translate.sh scripts/notify.sh scripts/hub.sh "$R/scripts/"
-printf '#!/bin/sh\necho "claude $*" >> "%s/claude.calls"\nexit "${STUB_CLAUDE_RC:-0}"\n' "$T" > "$T/home/.local/bin/claude"
+cp scripts/weekly.sh scripts/translate.sh scripts/health.sh scripts/notify.sh scripts/hub.sh "$R/scripts/"
+printf '#!/bin/sh\necho "claude $* key=${ANTHROPIC_API_KEY:-none} base=${ANTHROPIC_BASE_URL:-none}" >> "%s/claude.calls"\nexit "${STUB_CLAUDE_RC:-0}"\n' "$T" > "$T/home/.local/bin/claude"
 printf '#!/bin/sh\necho "$*" >> "%s/osa.calls"\n' "$T" > "$T/home/.local/bin/osascript"
 chmod +x "$T/home/.local/bin/"*
 runr() { (cd "$R" && env -u HUB_URL -u HUB_TOKEN HOME="$T/home" bash "scripts/$1" >/dev/null 2>&1); }
@@ -142,6 +142,25 @@ printf 'HUB_URL=http://localhost:3999\nHUB_TOKEN=tok\n' > "$R/.env"
 code=0; SEO_BRAIN_MODEL=sonnet runr translate.sh || code=$?
 [ "$code" -eq 0 ] || fail "translate.sh happy path should exit 0 (got $code)"
 grep -q 'claude --model sonnet -p /weekly-run --translate-only' "$T/claude.calls" || fail "translate.sh should honour SEO_BRAIN_MODEL"
+grep -q 'key=none' "$T/claude.calls" || fail "translate.sh must keep the Max login (no API key)"
+# contract 1.26.0: health-queue / republish, and health.sh bills only CLAUDE_API_KEY, outside the app's proxy
+scripts/hub.sh health-queue "$T/hq.json" >/dev/null && grep -q '"brokenLinks"' "$T/hq.json" || fail "health-queue OUTFILE"
+echo '{"resolves":{"techIssueIds":[5]}}' > "$T/res.json"; scripts/hub.sh republish 42 "$T/res.json" | grep -q '"published"' || fail republish
+curl -s localhost:3999/__log -H 'Authorization: Bearer tok' | grep -qF '"techIssueIds":[5]' || fail "republish must send the resolves body"
+code=0; scripts/hub.sh republish 43 >/dev/null 2>"$T/errrep" || code=$?
+[ "$code" -eq 1 ] && grep -q 'HTTP 409' "$T/errrep" && grep -q audit_failed "$T/errrep" || fail "republish audit_failed should exit 1 with HTTP 409"
+rm -f "$T/claude.calls"; mkdir -p "$T/home/.claude"; printf '# test\nexport CLAUDE_API_KEY=sk-test\nOTHER=x\n' > "$T/home/.claude/secrets.env"
+code=0; ANTHROPIC_BASE_URL=http://app-proxy SEO_HEALTH_BUDGET_USD=4 runr health.sh || code=$?
+[ "$code" -eq 0 ] || fail "health.sh happy path should exit 0 (got $code)"
+grep -qF 'claude --model sonnet --max-budget-usd 4 -p /site-health --output-format text key=sk-test base=none' "$T/claude.calls" || fail "health.sh must run /site-health on Sonnet with the budget, the API key, and no app proxy"
+mv "$T/home/.claude/secrets.env" "$T/home/.claude/secrets.off"; rm -f "$T/claude.calls" "$T/osa.calls"
+code=0; runr health.sh || code=$?
+[ "$code" -eq 1 ] && [ ! -e "$T/claude.calls" ] && [ -s "$T/osa.calls" ] || fail "health.sh without CLAUDE_API_KEY must notify and not start claude"
+mv "$T/home/.claude/secrets.off" "$T/home/.claude/secrets.env"
+curl -s localhost:3999/__health-empty -H 'Authorization: Bearer tok' >/dev/null; rm -f "$T/claude.calls"
+code=0; runr health.sh || code=$?
+[ "$code" -eq 0 ] && [ ! -e "$T/claude.calls" ] || fail "health.sh must exit 0 without claude when nothing is queued"
+bash -n scripts/health-detached.sh || fail "health-detached.sh syntax"
 # plan fixture carries the 1.18.0 pause flags
 scripts/hub.sh plan | node -e 'const p=JSON.parse(require("fs").readFileSync(0,"utf8")); process.exit(p.publishingPaused===false && p.sites.some(s=>s.site.publishingPaused===true) ? 0 : 1)' || fail "plan publishingPaused fields"
 # plan fixture carries 1.19.0 translateLocales

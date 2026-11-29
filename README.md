@@ -16,12 +16,14 @@ claude --model "${SEO_BRAIN_MODEL:-opus}" -p "/weekly-run --dry-run"  # choose t
 claude --model "${SEO_BRAIN_MODEL:-opus}" -p "/weekly-run --resume"   # continue today's run after an interruption
 ```
 Or interactively: `claude --model "${SEO_BRAIN_MODEL:-opus}"` then type `/weekly-run`.
+Site-health pass (billed to the API key, see Schedule): `scripts/health.sh`, or, to only see what it would fix, `claude --model sonnet -p "/site-health --dry-run"` (that dry run itself uses whatever login the shell has).
 
 ## Schedule as it actually runs (2026-11-28)
 The checkout lives in `~/Documents/CodexGPT/DoitrousTasks/seo-brain`, so the launchd agents below never fire (macOS TCC). Two Claude desktop scheduled tasks start the scripts instead, detached so they outlive the trigger session and keep the app's `~/Documents` access:
 - `seo-weekly-run` (Friday 07:05 Cairo) → `scripts/weekly-detached.sh` → `scripts/weekly.sh`.
 - `seo-daily-translate` (daily 09:00 Cairo) → `scripts/translate-detached.sh` → `scripts/translate.sh`.
-Neither task may read `.env`. The app must be open; a missed run fires on next launch.
+- `seo-site-health` (Sun, Tue, Thu 11:05 Cairo) → `scripts/health-detached.sh` → `scripts/health.sh` → `claude --model sonnet -p /site-health` (2026-11-29, hub contract 1.26.0). This mid-week pass repairs live articles and writes none: broken links and broken pages, pages Google has not indexed (the hub checks 20 per site per day and submits Bing's unknown URLs itself), and DataForSEO ranking opportunities (rank drops, striking distance, low CTR). It is the only run billed to the Claude API key (`CLAUDE_API_KEY` in `~/.claude/secrets.env`, read by name). It drops the desktop app's proxy variables, which would otherwise bill the Max login, and is capped at `SEO_HEALTH_BUDGET_USD` per pass (default $6, so at most about $80 a month) and `SEO_HEALTH_MAX_JOBS` jobs per site (default 3). It exits without starting Claude when the hub's health queue is empty. Log: `runs/<date>/health/health.log`, summary in `runs/<date>/health/summary.json`.
+None of these tasks may read `.env`. The app must be open; a missed run fires on next launch.
 
 ## Schedule (Friday 07:00, this Mac)
 `scripts/install-schedule.sh` installs a launchd agent that runs `scripts/weekly.sh`. The Mac must be awake at 07:00 (System Settings → Energy, or `pmset repeat wakeorpoweron F 06:55:00` once with admin rights) **and Omar must be logged in** — the job runs in the launchd `gui` domain and needs the logged-in session's Claude Code keychain login. The checkout must live outside `~/Documents`, `~/Desktop`, `~/Downloads` and iCloud Drive: macOS blocks launchd from running scripts there (every run dies with `Operation not permitted` in `runs/launchd.log`), so the installer refuses those paths. `weekly.sh` fetches the plan once, then runs one Claude session per site that has work and is not paused (`/weekly-run --site <slug>`, sequentially, `--resume` when that site's state exists). A failing site is notified and the run continues with the next; the script exits non-zero if any failed. Logs: `runs/<date>/run.log`. Uninstall: `scripts/install-schedule.sh --uninstall`.
@@ -35,9 +37,10 @@ plan → topics (refresh queue first, then user queue, then topic-scout) → job
 
 ## Files
 - `.claude/skills/weekly-run/SKILL.md` — the orchestrator procedure
-- `.claude/agents/*.md` — the five agents (`model: sonnet`)
+- `.claude/agents/*.md` — the six agents (`model: sonnet`)
 - `seo-rules.md` — rules, payload contracts, schema/hreflang templates, audit codes
-- `scripts/hub.sh` — hub API wrapper (`plan, run-start, run-finish, create-job, step, audit, article, articles, schedule, jobs, selftest`)
+- `scripts/hub.sh` — hub API wrapper (`plan, run-start, run-finish, create-job, step, audit, article, articles, schedule, jobs, health-queue, republish, selftest`)
+- `.claude/skills/site-health/SKILL.md` + `.claude/agents/fixer.md` — the mid-week site-health pass
 - `scripts/suggest.sh` — Google Autocomplete
 
 ## Troubleshooting

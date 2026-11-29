@@ -4,6 +4,7 @@ const log = []
 let flaky = 0 // number of 500s to return before succeeding on /api/plan
 let down = 0 // number of requests to force to 500 (exhaustion test)
 let contractVersion = '1.21.0' // GET /api/contracts/version; /__contract-major-bump flips this to test the abort path
+let healthEmpty = false // /__health-empty: GET /api/health-queue answers with nothing to fix
 let mockBriefs = [] // GET /api/briefs; /__set-briefs (POST body {briefs:[...]}) seeds it for a test
 const STEP_NAME = /^(research|outline|draft|audit|checklist|image_brief|localize:[a-z-]+)$/
 const server = http.createServer((req, res) => {
@@ -19,10 +20,16 @@ const server = http.createServer((req, res) => {
     if (req.url === '/__flaky') { flaky = 2; return send(200, {}) }
     if (req.url === '/__contract-major-bump') { contractVersion = '2.0.0'; return send(200, {}) }
     if (req.url === '/__contract-reset') { contractVersion = '1.21.0'; return send(200, {}) }
+    if (req.url === '/__health-empty') { healthEmpty = true; return send(200, {}) }
     if (req.url === '/__set-briefs') { mockBriefs = parsed.briefs; return send(200, {}) }
     if (down > 0) { down--; return send(500, { error: 'down' }) }
     if (req.url === '/api/contracts/version') return send(200, { version: contractVersion })
     if (req.url === '/api/plan') { if (flaky > 0) { flaky--; return send(500, { error: 'boom' }) } return send(200, { weekOf: '2026-08-31', publishingPaused: false, sites: [{ site: { id: 1, slug: 's', translateLocales: ['ar-SA'], publishingPaused: false, requireApproval: false, draftOnly: false }, neededThisWeek: 1 }, { site: { id: 2, slug: 'paused', translateLocales: ['ar-SA'], publishingPaused: true, requireApproval: true, draftOnly: false }, neededThisWeek: 1 }, { site: { id: 3, slug: 'forced', translateLocales: ['ar-SA'] }, neededThisWeek: 0, forcedTopics: [{ id: 7 }] }, { site: { id: 4, slug: 'idle', translateLocales: [] }, neededThisWeek: 0, forcedTopics: [] }] }) }
+    if (req.url === '/api/health-queue') return send(200, { generatedAt: 't', publishingPaused: false, sites: healthEmpty ? [] : [
+      { site: { id: 1, slug: 's', publishingPaused: false }, brokenLinks: [{ jobId: 42, checkedAt: 't', broken: [{ url: 'https://dead.example', status: 404 }] }], techIssues: [], notIndexed: [{ issueId: 5, engine: 'bing', url: 'https://s.example/a', state: 'not crawled', jobId: 42, locale: 'en-GB' }], optimize: [] },
+      { site: { id: 2, slug: 'paused', publishingPaused: true }, brokenLinks: [], techIssues: [{ issueId: 6, kind: 'missing_title', jobId: 50 }], notIndexed: [], optimize: [{ opportunityId: 1, jobId: 50 }] }] })
+    if (/^\/api\/jobs\/42\/republish$/.test(req.url) && req.method === 'POST') return send(200, { job: { id: 42, state: 'published', error: null } })
+    if (/^\/api\/jobs\/43\/republish$/.test(req.url) && req.method === 'POST') return send(409, { error: 'audit_failed', issues: [{ code: 'intro_keyword', severity: 'critical' }] })
     if (req.url === '/api/translate-queue') return send(200, { enabled: true, jobs: [{ jobId: 42, siteId: 1, siteSlug: 's', primaryLang: 'en', sourceLocale: 'en-GB', locales: [{ locale: 'fr-FR', lang: 'fr', country: 'FR', rework: false }], langs: ['fr'] }] })
     if (req.url === '/api/runs' && req.method === 'POST') return send(201, { run: { id: 7 } })
     if (/^\/api\/runs\/\d+$/.test(req.url) && req.method === 'PATCH') return send(200, { run: { id: 7, summary: log.at(-1).body.summary } })
