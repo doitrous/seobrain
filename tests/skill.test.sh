@@ -15,4 +15,9 @@ node -e 'const s=require("./.claude/settings.json"); const a=s.permissions.allow
 node -e 'const s=require("./.claude/settings.json"); const d=s.permissions.deny; if(!Array.isArray(d)||!d.includes("Read(./.env)")) {console.error("FAIL: settings.json permissions.deny must include Read(./.env)"); process.exit(1)}'
 grep -q 'SEO_BRAIN_MODEL' CLAUDE.md || { echo "FAIL: CLAUDE.md must state the orchestrator model"; exit 1; }
 grep -qF 'runs/<date>/<slug>' "$f" || { echo "FAIL: --site must use a per-site RUN_DIR"; exit 1; }
+h=.claude/skills/site-health/SKILL.md
+grep -q '^name: site-health$' "$h" || { echo "FAIL: site-health skill name"; exit 1; }
+for s in 'hub.sh health-queue' 'fixer' 'SEO_HEALTH_MAX_JOBS' 'publishingPaused' 'never two for the same site' 'needsOmar' 'Never create a job' 'at most 4'; do
+  grep -qF -- "$s" "$h" || { echo "FAIL: site-health skill must mention '$s'"; exit 1; }
+done
 echo "skill.test.sh: all passed"

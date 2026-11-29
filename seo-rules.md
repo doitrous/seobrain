@@ -115,6 +115,15 @@ The hub runs every recurring DataForSEO job itself (rank tracking, competitors, 
 - **`aiVisibility`** `{ checked, cited, keywords[] }`: whether Google AI Mode cites the site for its seed keywords. When a job's keyword is listed with `cited: false`, the writer leans harder on quotable, sourced answer passages: each H2 opens with a direct, self-contained answer, and the FAQ answers are answer-first (Structure rules below).
 - **SERP features (1.23.0).** `serp` answers now also carry `features.peopleAlsoAskQuestions[]`, `features.featuredSnippetUrl` and `features.aiOverviewSources[]`. The researcher uses the PAA questions as its People Also Ask list and reads the AI Overview sources (they are what Google trusts on this query).
 
+### Site-health pass (hub contract 1.26.0)
+
+Mid-week, a separate pass repairs live articles instead of writing new ones (`/site-health`, the **fixer** agent, `scripts/health.sh`). Omar, 2026-11-29: it runs on the Claude API key (`CLAUDE_API_KEY`), and new articles stay in the Friday run on the Max login.
+
+- **What the hub finds** (`scripts/hub.sh health-queue`, `GET /api/health-queue`), per site: `brokenLinks` (the cron's link check of each live job: its own URL, internal links, references), open `techIssues` from the monthly crawl, `notIndexed` (the cron's daily URL Inspection on Google and GetUrlInfo on Bing for live articles 3+ days old, 20 per site per day, re-checked every 14 days; a URL Bing never crawled is already submitted to Bing by the hub), and open `optimize` opportunities (`rank_drop`, `striking_distance`, `title_test`). Each item names the live `jobId` and `locale` behind its URL. `jobId: null` is a theme or landing page: report it to Omar, never edit it.
+- **How a fix ships.** Re-post the whole fixed version with `scripts/hub.sh article`, then `scripts/hub.sh republish JOB FILE` with `{ "resolves": { "techIssueIds", "opportunityIds" } }`. The hub refuses the push with `409 audit_failed` when the source fails the publish audit; the live page is then unchanged, and the fixer re-posts its saved original. A successful push clears the job's link check (re-checked within a day) and closes the listed items (an index item is re-checked 14 days later).
+- **Fix rules.** Never a new article, slug, topic, byline or CTA. Keep ≥ 80 % of the body on an optimize fix. A replacement reference obeys the Link policy. Inbound links for a not-indexed page come from `live: true` articles in the same language. Medical claims are never reworded. One `serp` call per optimize item (the hub's DataForSEO cache and cap; on `dataforseo_cap` fall back to WebSearch).
+- **Budget.** `SEO_HEALTH_BUDGET_USD` (default $6) caps one pass (`claude --max-budget-usd`), and `SEO_HEALTH_MAX_JOBS` (default 3) caps the jobs per site. What a pass leaves stays in the hub's queue for the next one.
+
 ## Search intent
 
 `searchIntent` on every article is one of the five Aspects values. Map the topic's `intent` like this:
