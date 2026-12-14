@@ -5,6 +5,8 @@
 # translate.sh or weekly.sh is already running (a weekly run localizes in its own §7b).
 cd "$(dirname "$0")/.."
 if pgrep -f 'translate\.sh|weekly\.sh' >/dev/null; then echo "not started: already running:"; pgrep -fl 'translate\.sh|weekly\.sh'; exit 3; fi
+# Pick up merged prompt and script changes first (git replaces files, so the running script is unaffected).
+git pull -q --ff-only origin main 2>/dev/null || echo "warning: could not update the brain checkout, running $(git log -1 --format=%h)"
 LOG="runs/$(date +%F)/translate.log"; mkdir -p "runs/$(date +%F)"; before=$(wc -l < "$LOG" 2>/dev/null || echo 0)
 # Subshell + setsid: reparented to launchd in its own session, so the trigger session's exit can't kill it.
 ( nohup perl -MPOSIX -e 'setsid; exec @ARGV' bash scripts/translate.sh </dev/null >/dev/null 2>&1 & )
