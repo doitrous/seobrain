@@ -1,0 +1,7 @@
+{
+  "ahmedghait": {
+    "repo": "/Users/doitrous/Documents/CodexGPT/Dr. Ghait Site",
+    "github": "doitrous/dr-ahmedghait-site",
+    "check": "npm test && npm run build"
+  }
+}
