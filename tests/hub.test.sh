@@ -149,6 +149,23 @@ echo '{"resolves":{"techIssueIds":[5]}}' > "$T/res.json"; scripts/hub.sh republi
 curl -s localhost:3999/__log -H 'Authorization: Bearer tok' | grep -qF '"techIssueIds":[5]' || fail "republish must send the resolves body"
 code=0; scripts/hub.sh republish 43 >/dev/null 2>"$T/errrep" || code=$?
 [ "$code" -eq 1 ] && grep -q 'HTTP 409' "$T/errrep" && grep -q audit_failed "$T/errrep" || fail "republish audit_failed should exit 1 with HTTP 409"
+# hero images: upload, download, and the list of jobs with no image or only the placeholder card
+printf 'jpg' > "$T/h.jpg"; scripts/hub.sh image 42 "$T/h.jpg" "alt; with = signs" | grep -q 'attached to job 42' || fail image
+curl -s localhost:3999/__log -H 'Authorization: Bearer tok' | grep -qF 'alt; with = signs' || fail "image must send the alt text unchanged"
+code=0; scripts/hub.sh image 99 "$T/h.jpg" x >/dev/null 2>&1 || code=$?; [ "$code" -eq 1 ] || fail "a refused image should exit 1"
+scripts/hub.sh job-image 60 "$T/i.jpg" >/dev/null && [ -s "$T/i.jpg" ] || fail job-image
+code=0; scripts/hub.sh job-image 62 "$T/none.jpg" >/dev/null 2>&1 || code=$?; [ "$code" -eq 1 ] && [ ! -e "$T/none.jpg" ] || fail "job-image without an image should exit 1 and leave no file"
+curl -s -X POST localhost:3999/__set-jobs -H 'Authorization: Bearer tok' -d '{"jobs":[{"id":62,"siteId":2,"state":"scheduled","publishAt":"2026-09-03","refreshOf":60},{"id":61,"siteId":1,"state":"published","publishAt":"2026-09-01"},{"id":60,"siteId":1,"state":"published","publishAt":"2026-09-02"},{"id":63,"siteId":1,"state":"drafted"}]}' >/dev/null
+[ "$(scripts/hub.sh missing-heroes "$T/mh.txt")" = "$(printf '61 1 published 2026-09-01 -\n62 2 scheduled 2026-09-03 60')" ] && [ "$(wc -l < "$T/mh.txt")" -eq 2 ] || fail missing-heroes
+[ "$(scripts/hub.sh missing-heroes "$T/mh.txt" 2)" = "62 2 scheduled 2026-09-03 60" ] || fail "missing-heroes SITE_ID"
+curl -s -X POST localhost:3999/__set-jobs -H 'Authorization: Bearer tok' -d '{"jobs":[]}' >/dev/null
+# heroes.sh: a fake codex draws a PNG; a hung one is stopped at the limit
+HR="$T/hr"; mkdir -p "$HR/job-5" "$HR/job-6" "$T/hh/.npm-global/bin"; echo '{"prompt":"a desk"}' | tee "$HR/job-5/image_brief.json" > "$HR/job-6/image_brief.json"
+printf '#!/bin/bash\n[ -z "${HANG:-}" ] || sleep 60\nd="$HOME/.codex/generated_images/ab-12"; mkdir -p "$d"; cp "$PNG" "$d/x.png"; echo "session id: ab-12"\n' > "$T/hh/.npm-global/bin/codex"; chmod +x "$T/hh/.npm-global/bin/codex"
+echo iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg== | base64 -D > "$T/p.png" 2>/dev/null || true
+HOME="$T/hh" PNG="$T/p.png" bash scripts/heroes.sh "$HR" 5 | grep -q '^5 ' && [ -s "$HR/images/5.jpg" ] || fail heroes.sh
+code=0; HANG=1 HERO_TIMEOUT=1 HOME="$T/hh" PNG="$T/p.png" bash scripts/heroes.sh "$HR" 6 >/dev/null || code=$?
+[ "$code" -eq 1 ] && [ ! -e "$HR/images/6.jpg" ] || fail "heroes.sh must stop a hung codex and exit 1"
 rm -f "$T/claude.calls"; mkdir -p "$T/home/.claude"; printf '# test\nexport CLAUDE_API_KEY=sk-test\nOTHER=x\n' > "$T/home/.claude/secrets.env"
 code=0; ANTHROPIC_BASE_URL=http://app-proxy SEO_HEALTH_BUDGET_USD=4 runr health.sh || code=$?
 [ "$code" -eq 0 ] || fail "health.sh happy path should exit 0 (got $code)"

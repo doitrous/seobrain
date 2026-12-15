@@ -74,6 +74,20 @@ case ${1:-} in
   # (FILE optional: {"resolves": {"techIssueIds": [...], "opportunityIds": [...]}}).
   health-queue) api GET /api/health-queue | tee "${2:-/dev/null}" ;;
   republish)  if [ -n "${3:-}" ]; then api POST "/api/jobs/$2/republish" "$3"; else api POST "/api/jobs/$2/republish"; fi ;;
+  # image JOB FILE ALT: attach a hero (≤ 300 KB, alt 8–14 words with the primary keyword). A live
+  # job also needs `republish JOB` so the site fetches the new file.
+  image)      out=$(curl -sS --fail-with-body --max-time 120 -X POST "$HUB_URL/api/jobs/$2/image" -H "Authorization: Bearer $HUB_TOKEN" -F "file=@$3;type=image/jpeg" --form-string "alt=$4" --form-string source=ai) || { echo "$out" >&2; exit 1; }; echo "image attached to job $2" ;;
+  # job-image JOB FILE: download a job's current image (a refresh reuses its original's photo).
+  job-image)  curl -sS --fail --max-time 60 -o "$3" "$HUB_URL/api/images/job/$2" -H "Authorization: Bearer $HUB_TOKEN" || { rm -f "$3"; exit 1; }; echo "saved $3" ;;
+  # missing-heroes [OUTFILE] [SITE_ID]: scheduled or live jobs with no image, or only the hub's plain
+  # placeholder (a small PNG), soonest first: JOB SITE STATE PUBLISH_AT REFRESH_OF.
+  missing-heroes) jobs=$(api GET /api/jobs) || exit $?
+    node -e 'const j=JSON.parse(require("fs").readFileSync(0,"utf8")).jobs,s=process.argv[1];for(const x of j.filter(x=>["scheduled","published"].includes(x.state)&&(!s||String(x.siteId)===s)).sort((a,b)=>String(a.publishAt).localeCompare(String(b.publishAt))))console.log(x.id,x.siteId,x.state,x.publishAt,x.refreshOf??"-")' "${3:-}" <<<"$jobs" | while read -r id rest; do
+      got=$(curl -s -o /dev/null -w '%{http_code} %{content_type} %{size_download}' --max-time 60 "$HUB_URL/api/images/job/$id" -H "Authorization: Bearer $HUB_TOKEN" </dev/null) || got="000 - 0"
+      read -r code type size <<<"$got"
+      if [ "$code" = 404 ] || { [ "$code" = 200 ] && [ "$type" = image/png ] && [ "$size" -lt 100000 ]; }; then echo "$id $rest"
+      elif [ "$code" != 200 ]; then echo "job $id: could not check its image (HTTP $code)" >&2; fi
+    done | tee "${2:-/dev/null}" ;;
   selftest)   check_contract_version; out=$(api GET /api/plan); jget .weekOf <<<"$out" ;;
-  *) echo "usage: hub.sh plan [OUTFILE]|translate-queue [OUTFILE]|run-start|run-finish ID FILE|create-job FILE|step JOB NAME FILE|audit JOB [OUTFILE]|article JOB FILE|articles JOB [OUTFILE]|schedule JOB|jobs|briefs SITE_ID [OUTFILE]|keyword-metrics SITE IN_FILE [OUTFILE]|serp SITE IN_FILE [OUTFILE]|health-queue [OUTFILE]|republish JOB [FILE]|selftest (exit 1 = client error (4xx) or major contract mismatch, 3 = hub unreachable)" >&2; exit 2 ;;
+  *) echo "usage: hub.sh plan [OUTFILE]|translate-queue [OUTFILE]|run-start|run-finish ID FILE|create-job FILE|step JOB NAME FILE|audit JOB [OUTFILE]|article JOB FILE|articles JOB [OUTFILE]|schedule JOB|jobs|briefs SITE_ID [OUTFILE]|keyword-metrics SITE IN_FILE [OUTFILE]|serp SITE IN_FILE [OUTFILE]|health-queue [OUTFILE]|republish JOB [FILE]|image JOB FILE ALT|job-image JOB OUTFILE|missing-heroes [OUTFILE] [SITE_ID]|selftest (exit 1 = client error (4xx) or major contract mismatch, 3 = hub unreachable)" >&2; exit 2 ;;
 esac
