@@ -40,7 +40,7 @@ plan → topics (refresh queue first, then user queue, then topic-scout) → job
 - `.claude/agents/*.md` — the six agents (`model: sonnet`)
 - `seo-rules.md` — rules, payload contracts, schema/hreflang templates, audit codes
 - `scripts/hub.sh` — hub API wrapper (`plan, run-start, run-finish, create-job, step, audit, article, articles, schedule, jobs, health-queue, republish, image, job-image, missing-heroes, selftest`)
-- `scripts/heroes.sh` — generates hero images with headless Codex from each job's image brief (uploads nothing)
+- `scripts/heroes.sh` — generates hero images with headless Codex from each job's image brief (uploads nothing). The computer that runs the schedule needs the Codex CLI installed and signed in; without it the run lists its articles under `missingHeroes`
 - `.claude/skills/site-health/SKILL.md` + `.claude/agents/fixer.md` — the mid-week site-health pass
 - `scripts/suggest.sh` — Google Autocomplete
 

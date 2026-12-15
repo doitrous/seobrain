@@ -3,6 +3,7 @@
     "allow": [
       "Bash(scripts/hub.sh:*)",
       "Bash(scripts/suggest.sh:*)",
+      "Bash(scripts/heroes.sh:*)",
       "Bash(mkdir:*)",
       "Bash(ls:*)",
       "Bash(cat:*)",
